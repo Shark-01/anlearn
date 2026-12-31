@@ -1,5 +1,6 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { supabase } from './lib/supabase';
+import { Practice, Stats } from './Practice';
 
 type Word={hanzi:string;pinyin:string;meaning_vi:string;level:string};
 type Mark={box:number;at:string};
@@ -21,7 +22,7 @@ export default function App(){
   const [email,setEmail]=useState(''),[pass,setPass]=useState(''),[msg,setMsg]=useState('');
   const [tab,setTab]=useState(0),[words,setWords]=useState<Word[]>([]),[level,setLevel]=useState(()=>read('al-level','HSK 4'));
   const [marks,setMarks]=useState<Record<string,Mark>>({}),[days,setDays]=useState<Day[]>([]),[people,setPeople]=useState<Person[]>([]);
-  const [card,setCard]=useState<Word|null>(null),[open,setOpen]=useState(false),[kata,setKata]=useState(false),[ready,setReady]=useState(false);
+  const [card,setCard]=useState<Word|null>(null),[open,setOpen]=useState(false),[kata,setKata]=useState(false),[mode,setMode]=useState('nghe'),[ready,setReady]=useState(false);
 
   useEffect(()=>{fetch('/vocabulary.json').then(r=>r.json()).then((d:Word[])=>setWords([...new Map(d.map(w=>[keyOf(w),w])).values()])).catch(()=>setMsg('Chưa có public/vocabulary.json. Hãy chạy scripts/import_vocab.py.'))},[]);
   useEffect(()=>{if(!supabase)return;const {data}=supabase.auth.onAuthStateChange((_e,s)=>setUid(s?.user.id??null));return()=>data.subscription.unsubscribe()},[]);
@@ -97,7 +98,7 @@ export default function App(){
       <section className="box span5"><h3>Hôm nay học gì?</h3><p className="line">📘 Ôn {GOAL} lượt từ vựng<b>{Math.min(todayOf(uid),GOAL)}/{GOAL}</b></p><p className="line">🔁 Từ cần ôn lại<b>{Object.values(marks).filter(x=>Date.now()-Date.parse(x.at)>=WAIT[x.box]*864e5).length}</b></p><button className="solid" onClick={()=>setTab(1)}>Học ngay</button></section>
       <section className="box span3"><h3>Tiến độ tổng quan</h3>{LEVELS.map(l=><div key={l}><p className="line">{l}<b>{pct(l)}%</b></p>{bar(pct(l),'pink')}</div>)}</section>
       <section className="box span4"><h3>🏆 Huy hiệu</h3><div className="badges">{badges.map(([i,t,ok])=><span key={t} className={ok?'':'lock'}><i>{i}</i>{t}</span>)}</div></section>
-      <section className="box span12"><h3>✨ Tính năng nổi bật</h3><div className="feats">{['Từ vựng SRS|Đang dùng được','Luyện nghe|Sắp có','Ngữ pháp|Sắp có','Luyện dịch|Sắp có','Đề thi|Sắp có','Thống kê|Sắp có'].map(f=>{const [t,d]=f.split('|');return <div key={t}><b>{t}</b><small>{d}</small></div>})}</div></section>
+      <section className="box span12"><h3>✨ Tính năng nổi bật</h3><div className="feats">{([['Từ vựng SRS','Thẻ ghi nhớ','the'],['Luyện nghe','Nghe, chọn nghĩa','nghe'],['Ngữ pháp','Sắp có',''],['Luyện dịch','Việt → Trung','dich'],['Đề thi','20 câu, 10 phút','thi'],['Thống kê','Xem tiến độ','stats']]).map(([t,d,k])=><div key={t}><button disabled={!k} onClick={()=>{if(k==='the')setTab(1);else{setMode(k);setTab(4)}}}><b>{t}</b><small>{d}</small></button></div>)}</div></section>
       <section className="box span12"><h3>Lộ trình</h3><div className="path">{LEVELS.map(l=><button key={l} className={level===l?'on':''} onClick={()=>{setLevel(l);setTab(1)}}>{l}</button>)}{['N5','N4','N3','N2','N1'].map(n=><span key={n}>{n}</span>)}</div></section>
     </div>}
     {tab===1&&<><h1>Tiếng Trung</h1><div className="row">{LEVELS.map(l=><button key={l} className={level===l?'chip on':'chip'} onClick={()=>setLevel(l)}>{l}</button>)}</div>
@@ -110,6 +111,7 @@ export default function App(){
       <div className="kana">{[...KANA].map((c,i)=>{const x=kata?String.fromCharCode(c.charCodeAt(0)+96):c;return <button key={c} onClick={()=>say(x,'ja-JP')}>{x}<small>{ROMA[i]}</small></button>})}</div></>}
     {tab===3&&<><h1>Phòng học</h1><p className="muted">Chuỗi chung tăng khi mọi người cùng ôn đủ {GOAL} lượt trong ngày.</p>
       {people.map(p=><div className="person" key={p.id}><b>{p.display_name}</b><span>Hôm nay {todayOf(p.id)}/{GOAL}</span><span>Chuỗi {streak(doneDays(p.id))} ngày</span></div>)}</>}
+    {tab===4&&(mode==='stats'?<Stats days={days.filter(d=>d.user_id===uid)} known={LEVELS.map(l=>[l,pct(l)])}/>:<Practice mode={mode} words={words} level={level} setLevel={setLevel}/>)}
     </main></div>
   </div>;
 }
