@@ -19,7 +19,7 @@ const TABS=['Tổng quan','Tiếng Trung','Tiếng Nhật','Phòng học'];
 export default function App(){
   const [uid,setUid]=useState<string|null>(supabase?null:'local');
   const [email,setEmail]=useState(''),[pass,setPass]=useState(''),[msg,setMsg]=useState('');
-  const [tab,setTab]=useState(0),[words,setWords]=useState<Word[]>([]),[level,setLevel]=useState('HSK 4');
+  const [tab,setTab]=useState(0),[words,setWords]=useState<Word[]>([]),[level,setLevel]=useState(()=>read('al-level','HSK 4'));
   const [marks,setMarks]=useState<Record<string,Mark>>({}),[days,setDays]=useState<Day[]>([]),[people,setPeople]=useState<Person[]>([]);
   const [card,setCard]=useState<Word|null>(null),[open,setOpen]=useState(false),[kata,setKata]=useState(false),[ready,setReady]=useState(false);
 
@@ -43,6 +43,8 @@ export default function App(){
   }
   async function login(e:FormEvent){e.preventDefault();const r=await supabase!.auth.signInWithPassword({email,password:pass});setMsg(r.error?'Sai email hoặc mật khẩu, hoặc chưa kết nối được.':'');setPass('')}
 
+  const LEVELS=[...new Set(words.map(w=>w.level))].sort();
+  useEffect(()=>{localStorage.setItem('al-level',JSON.stringify(level))},[level]);
   const list=words.filter(w=>w.level===level);
   function pick(skip?:string,m=marks){
     const rest=list.filter(w=>keyOf(w)!==skip);
@@ -93,12 +95,12 @@ export default function App(){
       <button className="box lang ja span4" onClick={()=>setTab(2)}><em>あ</em><h2>Tiếng Nhật<small>Kana → N1</small></h2>Đang học bảng chữ{bar(0,'blue')}</button>
       <section className="box span4"><h3>Chuỗi học tập 🔥</h3><strong>{run} ngày</strong><div className="week">{week.map(d=><span key={d.n}>{d.n}<i className={d.ok?'ok':''}>{d.ok?'✓':''}</i></span>)}</div></section>
       <section className="box span5"><h3>Hôm nay học gì?</h3><p className="line">📘 Ôn {GOAL} lượt từ vựng<b>{Math.min(todayOf(uid),GOAL)}/{GOAL}</b></p><p className="line">🔁 Từ cần ôn lại<b>{Object.values(marks).filter(x=>Date.now()-Date.parse(x.at)>=WAIT[x.box]*864e5).length}</b></p><button className="solid" onClick={()=>setTab(1)}>Học ngay</button></section>
-      <section className="box span3"><h3>Tiến độ tổng quan</h3>{['HSK 4','HSK 5','HSK 6'].map(l=><div key={l}><p className="line">{l}<b>{pct(l)}%</b></p>{bar(pct(l),'pink')}</div>)}</section>
+      <section className="box span3"><h3>Tiến độ tổng quan</h3>{LEVELS.map(l=><div key={l}><p className="line">{l}<b>{pct(l)}%</b></p>{bar(pct(l),'pink')}</div>)}</section>
       <section className="box span4"><h3>🏆 Huy hiệu</h3><div className="badges">{badges.map(([i,t,ok])=><span key={t} className={ok?'':'lock'}><i>{i}</i>{t}</span>)}</div></section>
       <section className="box span12"><h3>✨ Tính năng nổi bật</h3><div className="feats">{['Từ vựng SRS|Đang dùng được','Luyện nghe|Sắp có','Ngữ pháp|Sắp có','Luyện dịch|Sắp có','Đề thi|Sắp có','Thống kê|Sắp có'].map(f=>{const [t,d]=f.split('|');return <div key={t}><b>{t}</b><small>{d}</small></div>})}</div></section>
-      <section className="box span12"><h3>Lộ trình</h3><div className="path">{['HSK 4','HSK 5','HSK 6'].map(l=><button key={l} className={level===l?'on':''} onClick={()=>{setLevel(l);setTab(1)}}>{l}</button>)}{['N5','N4','N3','N2','N1'].map(n=><span key={n}>{n}</span>)}</div></section>
+      <section className="box span12"><h3>Lộ trình</h3><div className="path">{LEVELS.map(l=><button key={l} className={level===l?'on':''} onClick={()=>{setLevel(l);setTab(1)}}>{l}</button>)}{['N5','N4','N3','N2','N1'].map(n=><span key={n}>{n}</span>)}</div></section>
     </div>}
-    {tab===1&&<><h1>Tiếng Trung</h1><div className="row">{['HSK 4','HSK 5','HSK 6'].map(l=><button key={l} className={level===l?'chip on':'chip'} onClick={()=>setLevel(l)}>{l}</button>)}</div>
+    {tab===1&&<><h1>Tiếng Trung</h1><div className="row">{LEVELS.map(l=><button key={l} className={level===l?'chip on':'chip'} onClick={()=>setLevel(l)}>{l}</button>)}</div>
       {!ready?<p>Đang tải…</p>:card?<div className="card"><div className="han">{card.hanzi}</div>
         {open?<><p className="pin">{card.pinyin}</p><p>{card.meaning_vi}</p></>:<p className="muted">Nhớ nghĩa rồi mới lật nhé.</p>}
         <div className="row"><button className="chip" onClick={()=>say(card.hanzi,'zh-CN')}>Nghe</button>
