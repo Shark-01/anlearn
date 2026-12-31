@@ -1,27 +1,113 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Activity, BookOpen, Brain, CalendarDays, Clock3, Flame, LayoutDashboard, LogOut, Menu, Moon, Search, Settings, Sparkles, Star, Sun, Users, Volume2, X, Languages } from 'lucide-react';
-import { ChinesePage, Fuji, GreatWall, JapanesePage } from './Scenes';
-import { hasSupabase, supabase } from './lib/supabase';
-type Word={id:string;hanzi:string;pinyin:string;part_of_speech:string;meaning_vi:string;level:string};
-type Tab='home'|'chinese'|'japanese'|'vocabulary'|'flashcards'|'studyroom'|'progress';
-const sample:Word[]=[{id:'1',hanzi:'安排',pinyin:'ānpái',part_of_speech:'Động từ',meaning_vi:'Sắp xếp, bố trí, lên kế hoạch',level:'HSK 4'},{id:'2',hanzi:'抱歉',pinyin:'bàoqiàn',part_of_speech:'Tính từ',meaning_vi:'Xin lỗi, áy náy, ân hận',level:'HSK 4'},{id:'3',hanzi:'保持',pinyin:'bǎochí',part_of_speech:'Động từ',meaning_vi:'Duy trì, giữ, giữ gìn',level:'HSK 5'},{id:'4',hanzi:'安慰',pinyin:'ānwèi',part_of_speech:'Động từ/Tính từ',meaning_vi:'An ủi, vỗ về; được an ủi, yên lòng',level:'HSK 5'},{id:'5',hanzi:'尝试',pinyin:'chángshì',part_of_speech:'Động từ',meaning_vi:'Thử, thử nghiệm',level:'HSK 5'}];
-const nav=[['home','Tổng quan',LayoutDashboard],['chinese','Tiếng Trung',Languages],['japanese','Tiếng Nhật',Sparkles],['vocabulary','Từ vựng',BookOpen],['flashcards','Thẻ ghi nhớ',Brain],['studyroom','Phòng học chung',Users],['progress','Tiến độ',Activity]] as const;
+import { FormEvent, useEffect, useState } from 'react';
+import { supabase } from './lib/supabase';
+
+type Word={hanzi:string;pinyin:string;meaning_vi:string;level:string};
+type Mark={box:number;at:string};
+type Day={user_id:string;day:string;reviews:number};
+type Person={id:string;display_name:string};
+const GOAL=10, WAIT=[0,1,3,7,14];
+const keyOf=(w:Word)=>`${w.level}|${w.hanzi}|${w.pinyin}`;
+const today=()=>new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Ho_Chi_Minh'});
+const before=(d:string)=>new Date(Date.parse(d)-864e5).toISOString().slice(0,10);
+function streak(days:Set<string>){let d=today(),n=0;if(!days.has(d))d=before(d);while(days.has(d)){n++;d=before(d)}return n}
+const say=(t:string,l:string)=>{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang=l;speechSynthesis.speak(u)};
+const read=<T,>(k:string,d:T):T=>{try{return JSON.parse(localStorage.getItem(k)||'')}catch{return d}};
+const KANA='あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわをん';
+const ROMA='a i u e o ka ki ku ke ko sa shi su se so ta chi tsu te to na ni nu ne no ha hi fu he ho ma mi mu me mo ya yu yo ra ri ru re ro wa wo n'.split(' ');
+const TABS=['Tổng quan','Tiếng Trung','Tiếng Nhật','Phòng học'];
+
 export default function App(){
- const [tab,setTab]=useState<Tab>('home'),[dark,setDark]=useState(false),[mobile,setMobile]=useState(false),[query,setQuery]=useState(''),[level,setLevel]=useState('Tất cả'),[words,setWords]=useState<Word[]>(sample),[user,setUser]=useState<any>(null),[authOpen,setAuthOpen]=useState(false),[email,setEmail]=useState(''),[password,setPassword]=useState(''),[authMode,setAuthMode]=useState<'login'|'signup'>('login'),[notice,setNotice]=useState('');
- useEffect(()=>{if(!supabase)return;supabase.auth.getSession().then(({data})=>setUser(data.session?.user??null));const {data:{subscription}}=supabase.auth.onAuthStateChange((_e,s)=>setUser(s?.user??null));return()=>subscription.unsubscribe()},[]);
- useEffect(()=>{fetch('/vocabulary.json').then(r=>r.ok?r.json():null).then(d=>{if(Array.isArray(d)&&d.length)setWords(d)}).catch(()=>{})},[]);
- const filtered=useMemo(()=>words.filter(w=>(level==='Tất cả'||w.level===level)&&`${w.hanzi} ${w.pinyin} ${w.meaning_vi}`.toLowerCase().includes(query.toLowerCase())),[words,level,query]);
- async function auth(e:React.FormEvent){e.preventDefault();if(!supabase){setNotice('Hãy cấu hình Supabase trong file .env trước khi đăng nhập.');return}const r=authMode==='login'?await supabase.auth.signInWithPassword({email,password}):await supabase.auth.signUp({email,password});if(r.error)setNotice(r.error.message);else{setNotice(authMode==='login'?'Đăng nhập thành công.':'Kiểm tra email để xác minh tài khoản.');setAuthOpen(false)}}
- async function logout(){await supabase?.auth.signOut();setUser(null)}
- return <div className={dark?'app dark':'app'}>
- <aside className={mobile?'sidebar open':'sidebar'}><div className="brand"><div className="brand-mark">安</div><div><b>AnLearn</b><small>LEARN TOGETHER</small></div><button className="icon-btn close-mobile" onClick={()=>setMobile(false)}><X size={18}/></button></div><div className="group-label">KHÔNG GIAN HỌC</div><nav>{nav.map(([id,label,Icon])=><button key={id} className={tab===id?'nav-item active':'nav-item'} onClick={()=>{setTab(id);setMobile(false)}}><Icon size={18}/><span>{label}</span></button>)}</nav><div className="side-card"><div className="side-card-icon"><Sparkles size={17}/></div><b>Mỗi ngày một chút</b><p>Kiên trì hôm nay, tự tin ngày mai.</p><div className="mini-progress"><span/></div><small>Tiếp tục hành trình nhé!</small></div><div className="sidebar-bottom"><button className="nav-item" onClick={()=>setNotice('Cài đặt sẽ được bổ sung ở giai đoạn tiếp theo.')}><Settings size={18}/> Cài đặt</button><div className="profile"><div className="avatar">{user?.email?.[0]?.toUpperCase()||'A'}</div><div className="profile-meta"><b>{user?.email?.split('@')[0]||'An'}</b><small>{user?'Thành viên':'Bản xem trước'}</small></div>{user?<button className="icon-btn" onClick={logout}><LogOut size={16}/></button>:<button className="text-link" onClick={()=>setAuthOpen(true)}>Đăng nhập</button>}</div></div></aside>
- {mobile&&<div className="scrim" onClick={()=>setMobile(false)}/>}
- <main className="main"><header className="topbar"><div className="top-left"><button className="icon-btn mobile-menu" onClick={()=>setMobile(true)}><Menu/></button><span className="crumb">Không gian học</span><span className="slash">/</span><b>{nav.find(n=>n[0]===tab)?.[1]}</b></div><div className="top-actions"><span className="date-label"><CalendarDays size={15}/> {new Intl.DateTimeFormat('vi-VN',{weekday:'long',day:'numeric',month:'long'}).format(new Date())}</span><button className="icon-btn" onClick={()=>setDark(!dark)}>{dark?<Sun size={18}/>:<Moon size={18}/>}</button><button className="avatar small" onClick={()=>setAuthOpen(true)}>{user?.email?.[0]?.toUpperCase()||'A'}</button></div></header>
- <div className="content">{tab==='home'&&<><div className="welcome-row"><div><div className="eyebrow"><Sparkles size={14}/> KHỞI ĐẦU NHẸ NHÀNG</div><h1>Chào An, hôm nay mình học gì nhỉ? <span>🌸</span></h1><p className="subhead">Một hành trình nhỏ mỗi ngày sẽ tạo nên khác biệt lớn.</p></div><div className="mascot">🐳<span>你好!</span></div></div><section className="hero"><div className="hero-copy"><span className="pill pale">YOUR LEARNING JOURNEY</span><h2>Learn Together,<br/><em>Grow Together.</em></h2><p>Học tiếng Trung và tiếng Nhật theo cách của riêng bạn — cùng nhau tiến bộ mỗi ngày.</p><button className="primary-btn" onClick={()=>setTab('vocabulary')}>Bắt đầu học <span>→</span></button></div><div className="hero-art"><div><GreatWall/></div><div><Fuji/></div></div></section><div className="section-head"><div><h3>Hành trình của bạn</h3><p>Theo dõi những bước tiến nhỏ mỗi ngày.</p></div><button className="plain-link" onClick={()=>setTab('progress')}>Xem thống kê →</button></div><div className="stats-grid"><Stat icon={<Flame/>} label="Chuỗi ngày học" value="0 ngày" tone="pink" note="Bắt đầu streak hôm nay"/><Stat icon={<BookOpen/>} label="Từ đã học" value="0 từ" tone="blue" note="Mỗi từ là một bước tiến"/><Stat icon={<Clock3/>} label="Thời gian học" value="0 phút" tone="lav" note="Tích lũy theo phiên học"/><Stat icon={<Star/>} label="Mục tiêu hôm nay" value="20 phút" tone="yellow" note="Chưa bắt đầu"/></div><div className="lower-grid"><section className="panel"><div className="panel-title"><div><h3>Ngôn ngữ đang học</h3><p>Chọn một hành trình để tiếp tục.</p></div><Languages size={19}/></div><LanguageCard flag="🇨🇳" title="Tiếng Trung" level="HSK 4–5" desc="Từ vựng • Ngữ pháp • Giao tiếp" onClick={()=>setTab('chinese')}/><LanguageCard flag="🇯🇵" title="Tiếng Nhật" level="Zero đến N1" desc="Kana • Kanji • JLPT • Giao tiếp" onClick={()=>setTab('japanese')}/></section><section className="panel"><div className="panel-title"><div><h3>Kế hoạch hôm nay</h3><p>Chậm mà chắc, An nhé!</p></div><span className="today-date">30.12</span></div><div className="empty-plan"><div className="empty-icon"><CalendarDays/></div><b>Ngày mới, cơ hội mới</b><p>Chưa có hoạt động nào được lên lịch.</p><button className="outline-btn" onClick={()=>setTab('studyroom')}>Tạo phiên học +</button></div></section></div></>}
- {tab==='chinese'&&<ChinesePage onLevel={l=>{setLevel(l);setTab('vocabulary')}}/>}{tab==='japanese'&&<JapanesePage/>}{tab==='vocabulary'&&<><div className="page-heading"><div className="eyebrow"><BookOpen size={14}/> THƯ VIỆN TỪ VỰNG</div><h1>Kho từ vựng 📚</h1><p className="subhead">Tra cứu và ôn tập từ vựng tiếng Trung của bạn.</p></div><div className="vocab-toolbar"><div className="searchbox"><Search size={17}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Tìm chữ Hán, pinyin hoặc nghĩa tiếng Việt..."/></div><select value={level} onChange={e=>setLevel(e.target.value)}><option>Tất cả</option><option>HSK 4</option><option>HSK 5</option><option>HSK 6</option></select></div><div className="vocab-summary"><span><b>{filtered.length}</b> từ đang hiển thị</span><span className="source-note">Nguồn: PDF từ vựng bạn đã gửi</span></div><div className="vocab-list">{filtered.length?filtered.map(w=><article className="word-row" key={w.id}><div className="word-main"><strong>{w.hanzi}</strong><span>{w.pinyin}</span></div><div className="word-meaning"><b>{w.meaning_vi}</b><small>{w.part_of_speech}</small></div><span className="level-tag">{w.level}</span><button className="icon-btn sound-btn" title="Đọc từ" onClick={()=>{const u=new SpeechSynthesisUtterance(w.hanzi);u.lang='zh-CN';speechSynthesis.speak(u)}}><Volume2 size={17}/></button></article>):<div className="empty-state">Chưa có từ phù hợp. Hãy chạy scripts/import_vocab.py để nhập dữ liệu từ PDF.</div>}</div></>}
- {tab==='flashcards'&&<Placeholder icon={<Brain/>} title="Thẻ ghi nhớ" text="Ôn từ theo lịch lặp lại ngắt quãng (SRS). Tiến độ sẽ lưu riêng theo từng tài khoản sau khi kết nối Supabase." action="Xem kho từ vựng" onClick={()=>setTab('vocabulary')}/>}{tab==='studyroom'&&<Placeholder icon={<Users/>} title="Phòng học chung" text="Pomodoro, nhắn tin và gọi thoại nhóm sẽ được triển khai trong giai đoạn tiếp theo; hiện chưa bật gọi thoại giả lập." action="Quay lại tổng quan" onClick={()=>setTab('home')}/>}{tab==='progress'&&<Placeholder icon={<Activity/>} title="Tiến độ học tập" text="Biểu đồ sẽ hiển thị sau khi ghi nhận phiên học, từ đã ôn và kết quả kiểm tra thực tế." action="Bắt đầu học từ vựng" onClick={()=>setTab('vocabulary')}/>}</div><footer>© 2026 AnLearn <span>Made with care, one word at a time 🌸</span></footer></main>
- {notice&&<div className="toast" onClick={()=>setNotice('')}>{notice}<button><X size={14}/></button></div>}{authOpen&&<div className="modal-backdrop" onClick={()=>setAuthOpen(false)}><form className="auth-modal" onSubmit={auth} onClick={e=>e.stopPropagation()}><button type="button" className="modal-close" onClick={()=>setAuthOpen(false)}><X/></button><div className="brand-mark modal-mark">安</div><h2>{authMode==='login'?'Chào mừng trở lại':'Tạo tài khoản AnLearn'}</h2><p>Đăng nhập để lưu tiến độ học tập của bạn.</p><label>Email<input type="email" required value={email} onChange={e=>setEmail(e.target.value)} placeholder="ban@email.com"/></label><label>Mật khẩu<input type="password" required minLength={6} value={password} onChange={e=>setPassword(e.target.value)} placeholder="Ít nhất 6 ký tự"/></label><button className="primary-btn full" type="submit">{authMode==='login'?'Đăng nhập':'Đăng ký'}</button><button type="button" className="switch-auth" onClick={()=>setAuthMode(authMode==='login'?'signup':'login')}>{authMode==='login'?'Chưa có tài khoản? Đăng ký':'Đã có tài khoản? Đăng nhập'}</button>{!hasSupabase&&<small className="warning">Chế độ xem trước: cần cấu hình Supabase để dùng tài khoản.</small>}</form></div>}</div>
+  const [uid,setUid]=useState<string|null>(supabase?null:'local');
+  const [email,setEmail]=useState(''),[pass,setPass]=useState(''),[msg,setMsg]=useState('');
+  const [tab,setTab]=useState(0),[words,setWords]=useState<Word[]>([]),[level,setLevel]=useState('HSK 4');
+  const [marks,setMarks]=useState<Record<string,Mark>>({}),[days,setDays]=useState<Day[]>([]),[people,setPeople]=useState<Person[]>([]);
+  const [card,setCard]=useState<Word|null>(null),[open,setOpen]=useState(false),[kata,setKata]=useState(false),[ready,setReady]=useState(false);
+
+  useEffect(()=>{fetch('/vocabulary.json').then(r=>r.json()).then((d:Word[])=>setWords([...new Map(d.map(w=>[keyOf(w),w])).values()])).catch(()=>setMsg('Chưa có public/vocabulary.json. Hãy chạy scripts/import_vocab.py.'))},[]);
+  useEffect(()=>{if(!supabase)return;const {data}=supabase.auth.onAuthStateChange((_e,s)=>setUid(s?.user.id??null));return()=>data.subscription.unsubscribe()},[]);
+  useEffect(()=>{setReady(false);setMarks({});setDays([]);setCard(null);if(!uid)return;load(uid)},[uid]);
+
+  async function load(id:string){
+    if(!supabase){setMarks(read('al-marks',{}));setDays(read('al-days',[]));setPeople([{id,display_name:'bạn'}]);setReady(true);return}
+    const all:Record<string,Mark>={};
+    for(let i=0;;i+=1000){
+      const {data,error}=await supabase.from('word_marks').select('word_key,box,updated_at').eq('user_id',id).order('word_key').range(i,i+999);
+      if(error){setMsg('Không tải được tiến độ: '+error.message);return}
+      data.forEach(r=>{all[r.word_key]={box:r.box,at:r.updated_at}});
+      if(data.length<1000)break;
+    }
+    const d=await supabase.from('study_days').select('user_id,day,reviews').order('day',{ascending:false}).limit(1000);
+    const p=await supabase.from('profiles').select('id,display_name');
+    if(d.error||p.error){setMsg('Không tải được dữ liệu: '+(d.error||p.error)!.message);return}
+    setMarks(all);setDays(d.data);setPeople(p.data);setReady(true);
+  }
+  async function login(e:FormEvent){e.preventDefault();const r=await supabase!.auth.signInWithPassword({email,password:pass});setMsg(r.error?'Sai email hoặc mật khẩu, hoặc chưa kết nối được.':'');setPass('')}
+
+  const list=words.filter(w=>w.level===level);
+  function pick(skip?:string,m=marks){
+    const rest=list.filter(w=>keyOf(w)!==skip);
+    const due=rest.find(w=>{const x=m[keyOf(w)];return x&&Date.now()-Date.parse(x.at)>=WAIT[x.box]*864e5});
+    setCard(due||rest.find(w=>!m[keyOf(w)])||null);setOpen(false);
+  }
+  useEffect(()=>{if(ready)pick()},[ready,level,words]);
+
+  async function answer(ok:boolean){
+    if(!card||!uid)return;
+    const k=keyOf(card),box=ok?Math.min((marks[k]?.box??0)+1,4):0,at=new Date().toISOString(),day=today();
+    const row={user_id:uid,day,reviews:(days.find(d=>d.user_id===uid&&d.day===day)?.reviews??0)+1};
+    const m={...marks,[k]:{box,at}},ds=[row,...days.filter(d=>!(d.user_id===uid&&d.day===day))];
+    if(supabase){
+      const a=await supabase.from('word_marks').upsert({user_id:uid,word_key:k,box,updated_at:at});
+      const b=await supabase.from('study_days').upsert(row);
+      if(a.error||b.error){setMsg('Chưa lưu được, thử lại nhé.');return}
+    }else{localStorage.setItem('al-marks',JSON.stringify(m));localStorage.setItem('al-days',JSON.stringify(ds))}
+    setMarks(m);setDays(ds);setMsg('');pick(k,m);
+  }
+
+  if(!uid)return <form className="login" onSubmit={login}><h1>安 AnLearn</h1>
+    <label>Email<input type="email" required value={email} onChange={e=>setEmail(e.target.value)}/></label>
+    <label>Mật khẩu<input type="password" required value={pass} onChange={e=>setPass(e.target.value)}/></label>
+    <button className="solid">Đăng nhập</button><p role="alert">{msg}</p></form>;
+
+  const me=people.find(p=>p.id===uid)?.display_name??'bạn';
+  const doneDays=(id:string)=>new Set(days.filter(d=>d.user_id===id&&d.reviews>=GOAL).map(d=>d.day));
+  const todayOf=(id:string)=>days.find(d=>d.user_id===id&&d.day===today())?.reviews??0;
+  const shared=new Set([...doneDays(uid)].filter(d=>people.every(p=>doneDays(p.id).has(d))));
+  const known=Object.values(marks).filter(x=>x.box>=3).length;
+
+  const mine=doneDays(uid), run=streak(mine);
+  const pct=(l:string)=>{const all=words.filter(w=>w.level===l);return all.length?Math.round(all.filter(w=>(marks[keyOf(w)]?.box??0)>=3).length*100/all.length):0};
+  const monday=(()=>{const d=new Date(today());return Date.parse(today())-((d.getUTCDay()+6)%7)*864e5})();
+  const week=['T2','T3','T4','T5','T6','T7','CN'].map((n,i)=>({n,ok:mine.has(new Date(monday+i*864e5).toISOString().slice(0,10))}));
+  const bar=(v:number,c:string)=><div className={'bar '+c}><i style={{width:v+'%'}}/></div>;
+  const badges:[string,string,boolean][]=[['🔥','Giữ chuỗi 7 ngày',run>=7],['📖','Thuộc 50 từ',known>=50],['🎯','Chuỗi chung 7 ngày',streak(shared)>=7]];
+
+  return <div className="page">
+    <nav><b>🌊 AnLearn<small>Học Trung – Học Nhật</small></b>{TABS.map((t,i)=><button key={t} className={tab===i?'on':''} onClick={()=>setTab(i)}>{t}</button>)}
+      <span className="fire">🔥 Chuỗi {run} ngày</span>{supabase&&<button onClick={()=>supabase!.auth.signOut()}>Thoát</button>}</nav>
+    {tab===0&&<header className="banner"><h1>Chào {me}! 👋</h1><p>Cùng chinh phục tiếng Trung và tiếng Nhật nhé!</p></header>}
+    <div className="shell"><aside>{['🏠 Trang chủ','中 Học tiếng Trung','あ Học tiếng Nhật','👥 Phòng học'].map((t,i)=><button key={t} className={tab===i?'on':''} onClick={()=>setTab(i)}>{t}</button>)}</aside><main>
+    {msg&&<p className="alert" role="alert">{msg}</p>}
+    {tab===0&&<div className="grid">
+      <button className="box lang zh span4" onClick={()=>setTab(1)}><em>中</em><h2>Tiếng Trung<small>{level}</small></h2>Tiến độ: {pct(level)}%{bar(pct(level),'pink')}</button>
+      <button className="box lang ja span4" onClick={()=>setTab(2)}><em>あ</em><h2>Tiếng Nhật<small>Kana → N1</small></h2>Đang học bảng chữ{bar(0,'blue')}</button>
+      <section className="box span4"><h3>Chuỗi học tập 🔥</h3><strong>{run} ngày</strong><div className="week">{week.map(d=><span key={d.n}>{d.n}<i className={d.ok?'ok':''}>{d.ok?'✓':''}</i></span>)}</div></section>
+      <section className="box span5"><h3>Hôm nay học gì?</h3><p className="line">📘 Ôn {GOAL} lượt từ vựng<b>{Math.min(todayOf(uid),GOAL)}/{GOAL}</b></p><p className="line">🔁 Từ cần ôn lại<b>{Object.values(marks).filter(x=>Date.now()-Date.parse(x.at)>=WAIT[x.box]*864e5).length}</b></p><button className="solid" onClick={()=>setTab(1)}>Học ngay</button></section>
+      <section className="box span3"><h3>Tiến độ tổng quan</h3>{['HSK 4','HSK 5','HSK 6'].map(l=><div key={l}><p className="line">{l}<b>{pct(l)}%</b></p>{bar(pct(l),'pink')}</div>)}</section>
+      <section className="box span4"><h3>🏆 Huy hiệu</h3><div className="badges">{badges.map(([i,t,ok])=><span key={t} className={ok?'':'lock'}><i>{i}</i>{t}</span>)}</div></section>
+      <section className="box span12"><h3>✨ Tính năng nổi bật</h3><div className="feats">{['Từ vựng SRS|Đang dùng được','Luyện nghe|Sắp có','Ngữ pháp|Sắp có','Luyện dịch|Sắp có','Đề thi|Sắp có','Thống kê|Sắp có'].map(f=>{const [t,d]=f.split('|');return <div key={t}><b>{t}</b><small>{d}</small></div>})}</div></section>
+      <section className="box span12"><h3>Lộ trình</h3><div className="path">{['HSK 4','HSK 5','HSK 6'].map(l=><button key={l} className={level===l?'on':''} onClick={()=>{setLevel(l);setTab(1)}}>{l}</button>)}{['N5','N4','N3','N2','N1'].map(n=><span key={n}>{n}</span>)}</div></section>
+    </div>}
+    {tab===1&&<><h1>Tiếng Trung</h1><div className="row">{['HSK 4','HSK 5','HSK 6'].map(l=><button key={l} className={level===l?'chip on':'chip'} onClick={()=>setLevel(l)}>{l}</button>)}</div>
+      {!ready?<p>Đang tải…</p>:card?<div className="card"><div className="han">{card.hanzi}</div>
+        {open?<><p className="pin">{card.pinyin}</p><p>{card.meaning_vi}</p></>:<p className="muted">Nhớ nghĩa rồi mới lật nhé.</p>}
+        <div className="row"><button className="chip" onClick={()=>say(card.hanzi,'zh-CN')}>Nghe</button>
+        {open?<><button className="chip" onClick={()=>answer(false)}>Chưa nhớ</button><button className="solid" onClick={()=>answer(true)}>Đã nhớ</button></>:<button className="solid" onClick={()=>setOpen(true)}>Lật thẻ</button>}</div></div>
+      :<p>{list.length?'Hôm nay không còn từ cần ôn ở cấp này.':'Chưa có từ ở cấp này.'}</p>}</>}
+    {tab===2&&<><h1>Tiếng Nhật</h1><button className="chip" onClick={()=>setKata(!kata)}>{kata?'Xem Hiragana':'Xem Katakana'}</button>
+      <div className="kana">{[...KANA].map((c,i)=>{const x=kata?String.fromCharCode(c.charCodeAt(0)+96):c;return <button key={c} onClick={()=>say(x,'ja-JP')}>{x}<small>{ROMA[i]}</small></button>})}</div></>}
+    {tab===3&&<><h1>Phòng học</h1><p className="muted">Chuỗi chung tăng khi mọi người cùng ôn đủ {GOAL} lượt trong ngày.</p>
+      {people.map(p=><div className="person" key={p.id}><b>{p.display_name}</b><span>Hôm nay {todayOf(p.id)}/{GOAL}</span><span>Chuỗi {streak(doneDays(p.id))} ngày</span></div>)}</>}
+    </main></div>
+  </div>;
 }
-function Stat({icon,label,value,tone,note}:{icon:React.ReactNode;label:string;value:string;tone:string;note:string}){return <div className="stat-card"><div className={'stat-icon '+tone}>{icon}</div><span>{label}</span><strong>{value}</strong><small>{note}</small></div>}
-function LanguageCard({flag,title,level,desc,onClick}:{flag:string;title:string;level:string;desc:string;onClick:()=>void}){return <button className="language-card" onClick={onClick}><span className="flag">{flag}</span><span className="language-info"><b>{title}</b><small>{desc}</small></span><span className="level-pill">{level}</span><span className="arrow">→</span></button>}
-function Placeholder({icon,title,text,action,onClick}:{icon:React.ReactNode;title:string;text:string;action:string;onClick:()=>void}){return <div className="placeholder"><div className="placeholder-icon">{icon}</div><h1>{title}</h1><p>{text}</p><button className="primary-btn" onClick={onClick}>{action} →</button></div>}
