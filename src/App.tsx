@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { supabase } from './lib/supabase';
 import { Practice, Stats } from './Practice';
+import { Grammar } from './Grammar';
 
 type Word={hanzi:string;pinyin:string;meaning_vi:string;level:string};
 type Mark={box:number;at:string};
@@ -89,7 +90,7 @@ export default function App(){
     <nav><b>🌊 AnLearn<small>Học Trung – Học Nhật</small></b>{TABS.map((t,i)=><button key={t} className={tab===i?'on':''} onClick={()=>setTab(i)}>{t}</button>)}
       <span className="fire">🔥 Chuỗi {run} ngày</span>{supabase&&<button onClick={()=>supabase!.auth.signOut()}>Thoát</button>}</nav>
     {tab===0&&<header className="banner"><h1>Chào {me}! 👋</h1><p>Cùng chinh phục tiếng Trung và tiếng Nhật nhé!</p></header>}
-    <div className="shell"><aside>{['🏠 Trang chủ','中 Học tiếng Trung','あ Học tiếng Nhật','👥 Phòng học'].map((t,i)=><button key={t} className={tab===i?'on':''} onClick={()=>setTab(i)}>{t}</button>)}</aside><main>
+    <div className="shell"><aside>{['🏠 Trang chủ','中 Học tiếng Trung','あ Học tiếng Nhật','👥 Phòng học'].map((t,i)=><button key={t} className={tab===i?'on':''} onClick={()=>setTab(i)}>{t}</button>)}<button className={tab===4&&mode==='grammar'?'on':''} onClick={()=>{setMode('grammar');setTab(4)}}>📘 Ngữ pháp</button></aside><main>
     {msg&&<p className="alert" role="alert">{msg}</p>}
     {tab===0&&<div className="grid">
       <button className="box lang zh span4" onClick={()=>setTab(1)}><em>中</em><h2>Tiếng Trung<small>{level}</small></h2>Tiến độ: {pct(level)}%{bar(pct(level),'pink')}</button>
@@ -98,7 +99,7 @@ export default function App(){
       <section className="box span5"><h3>Hôm nay học gì?</h3><p className="line">📘 Ôn {GOAL} lượt từ vựng<b>{Math.min(todayOf(uid),GOAL)}/{GOAL}</b></p><p className="line">🔁 Từ cần ôn lại<b>{Object.values(marks).filter(x=>Date.now()-Date.parse(x.at)>=WAIT[x.box]*864e5).length}</b></p><button className="solid" onClick={()=>setTab(1)}>Học ngay</button></section>
       <section className="box span3"><h3>Tiến độ tổng quan</h3>{LEVELS.map(l=><div key={l}><p className="line">{l}<b>{pct(l)}%</b></p>{bar(pct(l),'pink')}</div>)}</section>
       <section className="box span4"><h3>🏆 Huy hiệu</h3><div className="badges">{badges.map(([i,t,ok])=><span key={t} className={ok?'':'lock'}><i>{i}</i>{t}</span>)}</div></section>
-      <section className="box span12"><h3>✨ Tính năng nổi bật</h3><div className="feats">{([['Từ vựng SRS','Thẻ ghi nhớ','the'],['Luyện nghe','Nghe, chọn nghĩa','nghe'],['Ngữ pháp','Sắp có',''],['Luyện dịch','Việt → Trung','dich'],['Đề thi','20 câu, 10 phút','thi'],['Thống kê','Xem tiến độ','stats']]).map(([t,d,k])=><div key={t}><button disabled={!k} onClick={()=>{if(k==='the')setTab(1);else{setMode(k);setTab(4)}}}><b>{t}</b><small>{d}</small></button></div>)}</div></section>
+      <section className="box span12"><h3>✨ Tính năng nổi bật</h3><div className="feats">{([['Từ vựng SRS','Thẻ ghi nhớ','the'],['Luyện nghe','Nghe, chọn nghĩa','nghe'],['Ngữ pháp','HSK 1–6','grammar'],['Luyện dịch','Việt → Trung','dich'],['Đề thi','20 câu, 10 phút','thi'],['Thống kê','Xem tiến độ','stats']]).map(([t,d,k])=><div key={t}><button disabled={!k} onClick={()=>{if(k==='the')setTab(1);else{setMode(k);setTab(4)}}}><b>{t}</b><small>{d}</small></button></div>)}</div></section>
       <section className="box span12"><h3>Lộ trình</h3><div className="path">{LEVELS.map(l=><button key={l} className={level===l?'on':''} onClick={()=>{setLevel(l);setTab(1)}}>{l}</button>)}{['N5','N4','N3','N2','N1'].map(n=><span key={n}>{n}</span>)}</div></section>
     </div>}
     {tab===1&&<><h1>Tiếng Trung</h1><div className="row">{LEVELS.map(l=><button key={l} className={level===l?'chip on':'chip'} onClick={()=>setLevel(l)}>{l}</button>)}</div>
@@ -111,7 +112,7 @@ export default function App(){
       <div className="kana">{[...KANA].map((c,i)=>{const x=kata?String.fromCharCode(c.charCodeAt(0)+96):c;return <button key={c} onClick={()=>say(x,'ja-JP')}>{x}<small>{ROMA[i]}</small></button>})}</div></>}
     {tab===3&&<><h1>Phòng học</h1><p className="muted">Chuỗi chung tăng khi mọi người cùng ôn đủ {GOAL} lượt trong ngày.</p>
       {people.map(p=><div className="person" key={p.id}><b>{p.display_name}</b><span>Hôm nay {todayOf(p.id)}/{GOAL}</span><span>Chuỗi {streak(doneDays(p.id))} ngày</span></div>)}</>}
-    {tab===4&&(mode==='stats'?<Stats days={days.filter(d=>d.user_id===uid)} known={LEVELS.map(l=>[l,pct(l)])}/>:<Practice mode={mode} words={words} level={level} setLevel={setLevel}/>)}
+    {tab===4&&(mode==='grammar'?<Grammar/>:mode==='stats'?<Stats days={days.filter(d=>d.user_id===uid)} known={LEVELS.map(l=>[l,pct(l)])}/>:<Practice mode={mode} words={words} level={level} setLevel={setLevel}/>)}
     </main></div>
   </div>;
 }
